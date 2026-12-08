@@ -1,0 +1,12 @@
+tracepoint:block:block_rq_issue
+{
+  @request_start[args->rq] = nsecs;
+}
+
+tracepoint:block:block_rq_complete
+/@request_start[args->rq]/
+{
+  $latency_us = (nsecs - @request_start[args->rq]) / 1000;
+  printf("{\"metric\":\"disk_io_latency_us\",\"value\":%llu}\n", $latency_us);
+  delete(@request_start[args->rq]);
+}

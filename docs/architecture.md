@@ -1,40 +1,40 @@
 # Architecture
 
 ## Scope
-KPulse observes a single Ubuntu host and answers three questions: which process generated I/O, how its latency changed, and whether the change is anomalous relative to a recent normal baseline.
+KPulse observes a Linux host and attributes read/write syscall activity and latency to a process. Collection is PID/TGID-filtered by default; system-wide capture requires an explicit `--all` flag. The collector process is excluded in both modes to prevent its JSON output writes from feeding back into the captured syscall stream.
 
 ## Data flow
 
 ```text
-tracepoint/syscalls/sys_exit_read|write
-        -> eBPF event struct
-        -> BPF ring buffer
-        -> Go collector
-        -> 10-second per-process windows
-        -> JSONL metrics
-        -> Python detector
-        -> anomaly score + reason
+sys_enter_read/write + sys_exit_read/write tracepoints
+        -> per-thread start timestamp map
+        -> fixed-size KPulse event in BPF ring buffer
+        -> libbpf collector (PID scope, ABI validation, JSONL)
+        -> 10-second per-process aggregation
+        -> median/MAD anomaly scoring and feature explanation
 ```
 
 ## Kernel/user boundary
 
 | Layer | Responsibility | Forbidden behavior |
 |---|---|---|
-| eBPF | Capture bounded event fields and reserve/submit ring-buffer records | No arbitrary kernel memory reads, no file content, no unbounded loops |
-| Collector | Decode, validate, aggregate, count lost records, write structured output | No shell execution, no implicit privilege escalation |
-| Detector | Train/evaluate baseline models and explain top contributing features | No access to kernel interfaces |
+| eBPF | Exclude collector TGID, check selected TGID, record bounded syscall metadata, count map/ring loss | No arbitrary kernel reads, file content, network input, unbounded loops |
+| Collector | Load and attach CO-RE object, validate fixed-size ABI, escape JSON, count delivered/lost records | No shell execution, no implicit privilege escalation |
+| Aggregator | Validate JSONL types/ranges and calculate PID windows | No kernel access |
+| Detector | Fit finite median/MAD values and explain top feature | No kernel access |
 
 ## Event contract
 
-`io_event` contains `ts_ns`, `pid`, `tgid`, `uid`, `cpu`, `op`, `ret`, `duration_ns`, and `comm[16]`. `ret < 0` is an error return; successful byte counts are non-negative. `duration_ns` is measured from syscall entry to exit using a per-thread map.
+`kp_io_event` contains `ts_ns`, `duration_ns`, `ret`, `pid`, `tgid`, `uid`, `cpu`, `op`, and `comm[16]`. The ABI is defined once in `include/kpulse_event.h`. `ret < 0` is an error; non-negative returns are byte counts. Durations use monotonic kernel time from syscall entry to exit. The start timestamp is copied before deleting its map entry to avoid using an invalidated map-value pointer.
 
 ## Design choices
 
-- Tracepoints are preferred over kprobes because syscall tracepoints expose stable arguments and reduce symbol-version coupling.
-- Ring Buffer is preferred over perf buffer for a single event stream with simpler memory ownership.
-- JSONL is the first evidence format because it is inspectable, append-only, and easy to feed into Python; Prometheus export can be added without changing the kernel contract.
-- node_exporter is complementary host telemetry, but cannot attribute syscall latency and I/O bytes to the responsible process.
+- Tracepoints are preferred over kprobes because syscall tracepoints expose stable syscall metadata and avoid internal symbol coupling.
+- Ring Buffer is used for a bounded event stream; an explicit BPF map counts reservation failures because ring-buffer APIs do not provide the perf-buffer lost callback.
+- PID filtering is the safe default after measuring high host-wide syscall event volume. `--all` makes broad observation deliberate.
+- JSONL is the inspectable evidence format; Prometheus export can be added without changing the kernel ABI.
+- node_exporter complements host telemetry but cannot attribute syscall latency and bytes to the responsible process.
 
 ## Threat model
 
-The collector is trusted local software. Inputs from the kernel are treated as untrusted records and validated before aggregation. The process does not accept network input in the MVP. Output paths are explicit command-line arguments and are created with user permissions.
+Kernel records are validated for exact ABI size before use. The output file is append-only, mode 0600, and opened with `O_NOFOLLOW`. Collector input is not network-facing. The recorded metadata excludes file paths, descriptors, contents, and command lines.

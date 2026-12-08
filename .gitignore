@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+*.b64
+*.tgz
+var/*.jsonl
+var/*.log

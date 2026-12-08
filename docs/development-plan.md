@@ -1,25 +1,34 @@
 # Development Plan
 
-## Milestone 1 — collection contract
-- Define the C event ABI and Go decoder.
-- Add unit tests for event decoding, negative return handling, and comm truncation.
+## Milestone 1 — collection contract — complete
+- Define the fixed C event ABI in `include/kpulse_event.h`.
+- Validate raw event fields in `detector/aggregate.py`.
+- Add tests for negative returns, malformed records, aggregation, detector scoring, and JSON escaping.
 
-## Milestone 2 — eBPF collection
-- Attach to `tracepoint/syscalls/sys_enter_read`, `sys_exit_read`, `sys_enter_write`, and `sys_exit_write`.
+## Milestone 2 — eBPF collection — complete
+- Attach to read/write syscall enter/exit tracepoints.
 - Keep a per-thread start timestamp map.
-- Submit only bounded fixed-size records.
+- Submit bounded fixed-size records through a Ring Buffer.
+- Filter by target TGID by default and exclude collector TGID.
+- Count map insertion and ring reservation losses.
 
-## Milestone 3 — aggregation
+## Milestone 3 — aggregation — complete
 - Group events by PID/TGID into 10-second windows.
-- Preserve actual window duration and lost-event count.
-- Write JSONL atomically by append-only line records.
+- Preserve monotonic window start and actual configured duration.
+- Write validated JSONL records.
 
-## Milestone 4 — anomaly detection
-- Use robust z-score with median/MAD as the explainable baseline.
-- Add Isolation Forest only after baseline output is validated.
-- Evaluate by time-ordered split and report precision, recall, F1, detection delay, and false alerts/hour.
+## Milestone 4 — anomaly detection — baseline complete
+- Use finite robust z-score with median/MAD.
+- Keep the detector dependency-free and explain the top contributing metric.
+- Add binary classification metrics for future time-ordered evaluations.
+- Isolation Forest remains a follow-up after enough normal/incident windows are collected.
 
-## Milestone 5 — verification
-- Baseline, I/O stress, memory pressure, and mixed load.
-- Measure collector CPU, RSS, event loss, and detection delay.
-- Capture commands and outputs for the course report.
+## Milestone 5 — verification — in progress
+- Completed build, unit tests, PID-scoped I/O smoke test, system-wide smoke test, JSON parsing, aggregation, and loss-rate checks.
+- Record CPU/RSS with `/usr/bin/time` and `/proc` sampling. The collector's measured max RSS was 35,284 KB; a low-rate run consumed 0.01 s system CPU over 5.71 s elapsed and observed 0 losses.
+- Memory pressure and formal detection-delay experiments remain to be captured before the course report claims them.
+
+## Milestone 6 — course delivery
+- Produce the filled five-chapter course report from real Ubuntu evidence.
+- Add deployment script, security notes, and reproducible evidence bundle.
+

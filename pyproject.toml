@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=78.1.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kernelpulse"
+version = "0.1.0"
+description = "Minimal eBPF observability and anomaly detection scaffold for AI infrastructure"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.110,<1",
+    "scikit-learn>=1.4,<2",
+    "uvicorn>=0.27,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8,<9",
+    "ruff>=0.11,<1",
+]
+
+[tool.setuptools.packages.find]
+include = ["collector*", "detector*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

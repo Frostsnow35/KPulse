@@ -32,5 +32,19 @@ bpftool 7.7.0
 - System-wide 0.5 s smoke after excluding the collector: 23 valid JSON events, 0 lost.
 - `/usr/bin/time` sample: max RSS 35,284 KB; one low-rate run used 0.01 s system CPU over 5.71 s elapsed. CPU percentage was below the 10 ms tick resolution in the separate `/proc` sample and is therefore recorded as 0.000% lower-resolution observation, not as a claim of zero cost.
 
-Memory-pressure and detection-delay results are deliberately absent until measured under a controlled workload.
+## Controlled experiment evidence
+
+The experiment runner is available at `scripts/run_experiment.py`. On Ubuntu,
+run the three pressure levels from [operations](operations.md), then retain
+each `experiment.json` together with its artifact files. The runner records:
+
+- normal, memory-pressure, and I/O-spike monotonic phase markers;
+- first anomalous window and its window-level `detection_delay_ms`;
+- collector delivered events, lost events, and `loss_rate`;
+- GNU `time -v` maximum RSS, user CPU, system CPU, and elapsed time.
+
+The repository does not claim measured memory-pressure or detection-delay
+results until these commands have run on an eBPF-capable Ubuntu host. A
+zero-loss result is specific to the captured load and does not establish a
+system-wide guarantee.
 

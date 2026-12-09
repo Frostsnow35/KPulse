@@ -35,3 +35,46 @@ The detector consumes the first N rows as baseline and scores the remaining rows
 ## Failure handling
 
 Missing BTF, unsupported tracepoints, verifier rejection, ring-buffer exhaustion, map insertion failures, and permission errors must be visible. The collector reports aggregate event losses and loss rate on exit; it never silently switches to kprobes.
+
+## Controlled memory and detection-delay experiment
+
+Run this experiment on Ubuntu after `make` has produced
+`bin/kpulse-collector`. The runner uses PID-scoped collection, GNU `timeout`,
+and non-interactive `sudo -n`; configure cached credentials or an equivalent
+permitted execution environment before starting it.
+
+```bash
+make
+python3 scripts/run_experiment.py --output ./var/experiment-0mb --memory-mb 0
+python3 scripts/run_experiment.py --output ./var/experiment-128mb --memory-mb 128
+python3 scripts/run_experiment.py --output ./var/experiment-512mb --memory-mb 512
+```
+
+Each output directory contains raw events, aggregate windows, detector rows,
+workload phase markers, the collector log, and `experiment.json`. The workload
+first establishes a normal baseline, optionally allocates and touches the
+requested memory for the hold interval, and then increases its write frequency
+for the anomaly phase. Memory is bounded by the explicit `--memory-mb`
+argument; choose a value that leaves headroom for the host.
+
+`detection_delay_ms` is the end of the first anomalous detector window minus
+the monotonic `spike_start_ns` marker. It is a window-level upper-bound
+estimate, not kernel-to-alert latency. `resources.max_rss_kb`,
+`user_seconds`, `system_seconds`, and `elapsed` come from GNU `/usr/bin/time
+-v` around the collector. `collector.loss_rate` is read from the collector's
+shutdown summary. Do not copy these values into the course report until the
+corresponding Ubuntu run and its `experiment.json` have been archived.
+
+After all three runs, generate a comparison table:
+
+```bash
+python3 scripts/summarize_experiments.py \
+  --output ./var/experiment-summary \
+  ./var/experiment-0mb/experiment.json \
+  ./var/experiment-128mb/experiment.json \
+  ./var/experiment-512mb/experiment.json
+```
+
+The command writes `summary.json`, `summary.csv`, and `summary.md`. Failed
+runs remain in the table with their status and error so missing evidence
+cannot be mistaken for a successful zero-valued measurement.

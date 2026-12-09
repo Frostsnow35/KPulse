@@ -26,7 +26,8 @@
 ## Milestone 5 — verification — course MVP complete
 - Completed build, unit tests, PID-scoped I/O smoke test, system-wide smoke test, JSON parsing, aggregation, and loss-rate checks.
 - Record CPU/RSS with `/usr/bin/time` and `/proc` sampling. The collector's measured max RSS was 35,284 KB; a low-rate run consumed 0.01 s system CPU over 5.71 s elapsed and observed 0 losses.
-- Memory pressure and formal detection-delay experiments remain follow-up work and are not claimed as completed course results.
+- `scripts/run_experiment.py` now provides repeatable 0/128/512 MiB memory-pressure runs and records window-level detection delay, RSS/CPU, and collector loss metrics. Ubuntu execution is still required before reporting measured results.
+- `scripts/summarize_experiments.py` consolidates completed or failed experiment results into sorted JSON, CSV, and Markdown comparison artifacts.
 
 ## Milestone 6 — course delivery
 - Complete the five-chapter report and split chapter files using real Ubuntu evidence.

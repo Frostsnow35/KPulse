@@ -23,12 +23,13 @@
 - Add binary classification metrics for future time-ordered evaluations.
 - Isolation Forest remains a follow-up after enough normal/incident windows are collected.
 
-## Milestone 5 — verification — in progress
+## Milestone 5 — verification — course MVP complete
 - Completed build, unit tests, PID-scoped I/O smoke test, system-wide smoke test, JSON parsing, aggregation, and loss-rate checks.
 - Record CPU/RSS with `/usr/bin/time` and `/proc` sampling. The collector's measured max RSS was 35,284 KB; a low-rate run consumed 0.01 s system CPU over 5.71 s elapsed and observed 0 losses.
-- Memory pressure and formal detection-delay experiments remain to be captured before the course report claims them.
+- Memory pressure and formal detection-delay experiments remain follow-up work and are not claimed as completed course results.
 
 ## Milestone 6 — course delivery
-- Produce the filled five-chapter course report from real Ubuntu evidence.
-- Add deployment script, security notes, and reproducible evidence bundle.
+- Complete the five-chapter report and split chapter files using real Ubuntu evidence.
+- Add deployment script, security notes, terminal demo, and reproducible evidence instructions.
+- Keep unmeasured memory-pressure and formal detection-delay results explicitly marked as follow-up work.
 

@@ -93,7 +93,7 @@ python3 detector/aggregate.py --input ./var/events.jsonl --output ./var/windows.
 2. 从当前内核 BTF 生成 `include/vmlinux.h`。
 3. 使用 clang 编译 BPF 对象并用 bpftool 生成 libbpf skeleton。
 4. 编译 C loader 和 JSON writer。
-5. 运行 `make test`，确认 7 个测试通过。
+5. 运行 `make test`，确认 8 个测试通过。
 6. 启动限定 PID 的 collector，停止后运行窗口聚合和检测器。
 
 ### 3.4 关键输出
@@ -102,8 +102,7 @@ python3 detector/aggregate.py --input ./var/events.jsonl --output ./var/windows.
 
 ```text
 python3 -m pytest -q tests
-......                                                                   [100%]
-7 passed in 0.06s
+8 passed in 0.07s
 ```
 
 执行结果二：限定 PID 的 I/O 烟测输出为：
@@ -128,7 +127,7 @@ write_latency_p95_ns=3007
 | 编号 | 场景 | 输入/操作 | 预期 | 实际 | 结论 |
 |---|---|---|---|---|---|
 | T1 | 构建 | `make clean && make` | 生成 loader | 成功 | 通过 |
-| T2 | 单元测试 | `make test` | 全部通过 | 7 passed | 通过 |
+| T2 | 单元测试 | `make test` | 全部通过 | 8 passed | 通过 |
 | T3 | PID I/O | 目标进程写 1000 次 4096 字节 | 归因到目标 PID | 1000 条、100.0 calls/s | 通过 |
 | T4 | JSON | `python3 -m json.tool` | 首事件可解析 | valid | 通过 |
 | T5 | 丢失 | 查看退出日志 | loss 可见 | lost=0 | 通过 |
@@ -139,7 +138,7 @@ write_latency_p95_ns=3007
 
 | 指标 | 实测值 | 口径 |
 |---|---:|---|
-| 构建测试 | 7 passed / 0 failed | Ubuntu pytest |
+| 构建测试 | 8 passed / 0 failed | Ubuntu pytest |
 | PID 事件数 | 1000 | JSONL 行数 |
 | 写调用率 | 100.0 calls/s | 10 秒窗口 |
 | 写吞吐 | 409600.0 bytes/s | 非负 ret 求和 / 秒 |
@@ -183,4 +182,3 @@ write_latency_p95_ns=3007
 ### 5.3 局限与改进
 
 当前覆盖边界是单机 read/write syscall，不含块设备完整请求链、网络栈、容器多节点和分布式 Trace。采样频率过高、Ring Buffer 太小或内核版本不匹配都会污染结果。下一阶段应加入内存压力和调度等待 tracepoint，记录检测时间戳并计算 detection delay；随后用时间顺序切分评测 Isolation Forest，与 MAD 基线比较 Precision、Recall、F1、误报/小时。最后增加 Prometheus/Grafana 展示和一键部署脚本，同时保留 JSONL 作为可审计证据源。
-

@@ -27,7 +27,7 @@ bpftool 7.7.0
 
 ## Performance evidence
 
-- `make test`: 7 passed in 0.06 s on Ubuntu.
+- `make test`: 8 passed in 0.07 s on Ubuntu.
 - PID-scoped run: 1000 delivered events, 0 lost, loss rate 0.00000000.
 - System-wide 0.5 s smoke after excluding the collector: 23 valid JSON events, 0 lost.
 - `/usr/bin/time` sample: max RSS 35,284 KB; one low-rate run used 0.01 s system CPU over 5.71 s elapsed. CPU percentage was below the 10 ms tick resolution in the separate `/proc` sample and is therefore recorded as 0.000% lower-resolution observation, not as a claim of zero cost.

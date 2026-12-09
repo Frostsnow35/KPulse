@@ -21,6 +21,8 @@ mkdir -p "$output_dir"
 events="$output_dir/events.jsonl"
 windows="$output_dir/windows.jsonl"
 anomalies="$output_dir/anomalies.jsonl"
+: > "$events"
+chmod 600 "$events"
 
 sudo ./bin/kpulse-collector --pid "$pid" --output "$events"
 python3 detector/aggregate.py --input "$events" --output "$windows"

@@ -34,13 +34,20 @@ The detector consumes the first N rows as baseline and scores the remaining rows
 
 ## Failure handling
 
-Missing BTF, unsupported tracepoints, verifier rejection, ring-buffer exhaustion, map insertion failures, and permission errors must be visible. The collector reports aggregate event losses and loss rate on exit; it never silently switches to kprobes.
+Missing BTF, unsupported programs, verifier rejection, ring-buffer exhaustion, map insertion failures, and permission errors must be visible. The collector reports aggregate event losses and loss rate on exit; it never silently switches to kprobes.
 It also reports `write_enter`, `write_exit`, `unmatched_exit`,
-`map_update_fail`, and `ringbuf_reserve_fail`. The controlled runner compares
-the workload's own write-call counter with write exits, delivered events, and
-lost events. A run with mismatched exit-side counters is marked failed even
-when the Ring Buffer loss rate alone is zero. Unmatched exits remain visible in
-the event stream with `duration_valid=false`; they are not silently discarded.
+`map_update_fail`, `ringbuf_reserve_fail`, and the raw (pre-filter) counters.
+The controlled runner compares the workload's own write-call counter with
+write entries, write exits, delivered events, and lost events. A run with any
+mismatch, or with a non-zero `unmatched_write_exit`, is marked failed even when
+the Ring Buffer loss rate alone is zero. Unmatched exits remain visible in the
+event stream with `duration_valid=false`; they are not silently discarded.
+
+`write_enters << write_exits` is the signature of a probe that silently stopped
+running rather than of ring-buffer pressure. Since the default build attaches
+with `fentry`/`fexit` trampolines this should not happen; if it does, check
+`write_enter_raw` against `write_exit_raw`, and compare with the legacy build
+(`make TRACEPOINT=1`) to tell an attachment problem from a filtering bug.
 
 ## Controlled memory and detection-delay experiment
 

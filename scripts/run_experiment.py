@@ -27,6 +27,9 @@ TRACE_STATS_RE = re.compile(
     r"write_exit=(?P<write_exits>\d+) unmatched_exit=(?P<unmatched_exits>\d+) "
     r"map_update_fail=(?P<map_update_failures>\d+) "
     r"ringbuf_reserve_fail=(?P<ringbuf_reserve_failures>\d+)"
+    r"(?: write_enter_raw=(?P<write_enters_raw>\d+) "
+    r"write_exit_raw=(?P<write_exits_raw>\d+) "
+    r"unmatched_write_exit=(?P<unmatched_write_exits>\d+))?"
 )
 TIME_FIELDS = {
     "max_rss_kb": "Maximum resident set size (kbytes):",
@@ -65,7 +68,11 @@ def parse_collector_log(text: str) -> dict[str, Any]:
     }
     stats = list(TRACE_STATS_RE.finditer(text))
     if stats:
-        result.update({key: int(value) for key, value in stats[-1].groupdict().items()})
+        result.update({
+            key: int(value)
+            for key, value in stats[-1].groupdict().items()
+            if value is not None
+        })
     return result
 
 
@@ -91,6 +98,16 @@ def validate_capture_coverage(collector: dict[str, Any], marker: dict[str, Any])
     if observed_exits is not None and observed_exits != expected:
         raise ValueError(
             f"capture mismatch: expected {expected} tracepoint exits, observed {observed_exits}"
+        )
+    observed_enters = collector.get("write_enters")
+    if observed_enters is not None and observed_enters != expected:
+        raise ValueError(
+            f"capture mismatch: expected {expected} tracepoint entries, observed {observed_enters}"
+        )
+    unmatched_write_exits = collector.get("unmatched_write_exits")
+    if unmatched_write_exits:
+        raise ValueError(
+            f"capture incomplete: {unmatched_write_exits} write exits had no matching entry event"
         )
     if accounted != expected:
         raise ValueError(

@@ -4,6 +4,12 @@ CLANG ?= clang
 BPFTOOL ?= bpftool
 CFLAGS ?= -O2 -g -Wall -Wextra -Werror
 BPF_CFLAGS = -O2 -g -target bpf -D__TARGET_ARCH_x86 -Iinclude -Wno-missing-declarations
+ifeq ($(RAW_TP),1)
+BPF_CFLAGS += -DKPULSE_RAW_TP
+endif
+ifeq ($(TRACEPOINT),1)
+BPF_CFLAGS += -DKPULSE_TRACEPOINT
+endif
 LDLIBS = -lbpf -lelf -lz
 .PHONY: all clean test
 all: bin/kpulse-collector

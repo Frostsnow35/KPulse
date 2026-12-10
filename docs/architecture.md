@@ -6,7 +6,7 @@ KPulse observes a Linux host and attributes read/write syscall activity and late
 ## Data flow
 
 ```text
-sys_enter_read/write + sys_exit_read/write tracepoints
+fentry/__x64_sys_read|write + fexit/__x64_sys_read|write (BPF trampoline)
         -> per-thread start timestamp map
         -> fixed-size KPulse event in BPF ring buffer
         -> libbpf collector (PID scope, ABI validation, JSONL)
@@ -29,7 +29,7 @@ sys_enter_read/write + sys_exit_read/write tracepoints
 
 ## Design choices
 
-- Tracepoints are preferred over kprobes because syscall tracepoints expose stable syscall metadata and avoid internal symbol coupling.
+- Creation and completion are captured with `fentry`/`fexit` on `__x64_sys_read` / `__x64_sys_write`. These attach through BPF trampolines (`bpf_link`, one link per program). The classic `SEC("tracepoint/syscalls/...")` form was abandoned as the default because libbpf attaches it through one `perf_event` per CPU, and under write bursts those perf events stop invoking the program while the kernel keeps firing the tracepoint. Measured on the Ubuntu 24.04 VM: a 6 s burst of 258k writes delivered 224,559 exits but only 83,430 entries to the programs, and a 10-minute capture lost ~13 s worth of entries; `write_exit` stayed exact, so the capture looked complete while entry timestamps (and therefore durations) were missing. A `BPF_MAP_TYPE_ARRAY` cross-check counter (`probe_counts`) proved the increments never reached the program, not that the per-CPU read was wrong. `make TRACEPOINT=1` still builds the old path for comparison, `make RAW_TP=1` builds a `raw_tracepoint/sys_enter|sys_exit` variant; both alternatives were verified to give exact enter/exit parity.
 - Ring Buffer is used for a bounded event stream; an explicit BPF map counts reservation failures because ring-buffer APIs do not provide the perf-buffer lost callback.
 - PID filtering is the safe default after measuring high host-wide syscall event volume. `--all` makes broad observation deliberate.
 - JSONL is the inspectable evidence format; Prometheus export can be added without changing the kernel ABI.

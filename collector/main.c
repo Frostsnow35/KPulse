@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <bpf/libbpf.h>
@@ -26,6 +27,11 @@ struct io_trace_stats {
     __u64 unmatched_exit;
     __u64 map_update_fail;
     __u64 ringbuf_reserve_fail;
+    __u64 read_enter_raw;
+    __u64 write_enter_raw;
+    __u64 read_exit_raw;
+    __u64 write_exit_raw;
+    __u64 unmatched_write_exit;
 };
 
 static void on_signal(int signo)
@@ -43,9 +49,16 @@ static int handle_event(void *ctx, void *data, size_t size)
     }
     const struct kp_io_event *event = data;
     fprintf(output,
-            "{\"ts_ns\":%llu,\"duration_ns\":%llu,\"duration_valid\":%u,\"ret\":%lld,\"pid\":%u,\"tgid\":%u,\"uid\":%u,\"cpu\":%u,\"op\":%u,\"comm\":",
-            event->ts_ns, event->duration_ns, event->ret, event->pid,
-            event->duration_valid, event->tgid, event->uid, event->cpu, event->op);
+            "{\"ts_ns\":%llu,\"duration_ns\":%llu,\"duration_valid\":%s,\"ret\":%lld,\"pid\":%u,\"tgid\":%u,\"uid\":%u,\"cpu\":%u,\"op\":%u,\"comm\":",
+            (unsigned long long)event->ts_ns,
+            (unsigned long long)event->duration_ns,
+            event->duration_valid ? "true" : "false",
+            (long long)event->ret,
+            (unsigned)event->pid,
+            (unsigned)event->tgid,
+            (unsigned)event->uid,
+            (unsigned)event->cpu,
+            (unsigned)event->op);
     write_json_string(output, event->comm);
     fputs("}\n", output);
     events_seen++;
@@ -89,19 +102,47 @@ static void report_tracepoint_counters(const struct io_bpf *skel)
         total.unmatched_exit += per_cpu[cpu].unmatched_exit;
         total.map_update_fail += per_cpu[cpu].map_update_fail;
         total.ringbuf_reserve_fail += per_cpu[cpu].ringbuf_reserve_fail;
+        total.read_enter_raw += per_cpu[cpu].read_enter_raw;
+        total.write_enter_raw += per_cpu[cpu].write_enter_raw;
+        total.read_exit_raw += per_cpu[cpu].read_exit_raw;
+        total.write_exit_raw += per_cpu[cpu].write_exit_raw;
+        total.unmatched_write_exit += per_cpu[cpu].unmatched_write_exit;
     }
     free(per_cpu);
     fprintf(stderr,
             "kpulse tracepoint counters; read_enter=%llu write_enter=%llu "
             "read_exit=%llu write_exit=%llu unmatched_exit=%llu "
-            "map_update_fail=%llu ringbuf_reserve_fail=%llu\n",
+            "map_update_fail=%llu ringbuf_reserve_fail=%llu "
+            "write_enter_raw=%llu write_exit_raw=%llu unmatched_write_exit=%llu\n",
             (unsigned long long)total.read_enter,
             (unsigned long long)total.write_enter,
             (unsigned long long)total.read_exit,
             (unsigned long long)total.write_exit,
             (unsigned long long)total.unmatched_exit,
             (unsigned long long)total.map_update_fail,
-            (unsigned long long)total.ringbuf_reserve_fail);
+            (unsigned long long)total.ringbuf_reserve_fail,
+            (unsigned long long)total.write_enter_raw,
+            (unsigned long long)total.write_exit_raw,
+            (unsigned long long)total.unmatched_write_exit);
+}
+
+static void report_probe_counts(const struct io_bpf *skel)
+{
+    struct {
+        __u64 read_enter_hits;
+        __u64 write_enter_hits;
+        __u64 read_exit_hits;
+        __u64 write_exit_hits;
+    } counts = {0};
+    __u32 key = 0;
+    if (bpf_map__lookup_elem(skel->maps.probe_counts, &key, sizeof(key), &counts, sizeof(counts), 0) != 0) {
+        fprintf(stderr, "kpulse probe counts; read failed\n");
+        return;
+    }
+    fprintf(stderr,
+            "kpulse probe counts; write_enter_hits=%llu write_exit_hits=%llu\n",
+            (unsigned long long)counts.write_enter_hits,
+            (unsigned long long)counts.write_exit_hits);
 }
 
 static int parse_args(int argc, char **argv, const char **path, __u32 *target_tgid)
@@ -200,6 +241,9 @@ int main(int argc, char **argv)
 
     fprintf(stderr, "kpulse collector running; scope=%s; output=%s\n",
             target_tgid ? "pid-filtered" : "system-wide", path);
+    struct timespec started;
+    clock_gettime(CLOCK_MONOTONIC, &started);
+    double next_report = 5.0;
     while (!exiting) {
         err = ring_buffer__poll(ring, 250);
         if (err == -EINTR) {
@@ -214,6 +258,17 @@ int main(int argc, char **argv)
             fprintf(stderr, "output flush failed: %s\n", strerror(errno));
             err = -errno;
             break;
+        }
+        struct timespec now_ts;
+        clock_gettime(CLOCK_MONOTONIC, &now_ts);
+        double elapsed = (double)(now_ts.tv_sec - started.tv_sec) +
+                         (double)(now_ts.tv_nsec - started.tv_nsec) / 1e9;
+        if (elapsed >= next_report) {
+            fprintf(stderr, "kpulse progress t=%.1fs events=%llu\n",
+                    elapsed, (unsigned long long)events_seen);
+            report_tracepoint_counters(skel);
+            report_probe_counts(skel);
+            next_report += 5.0;
         }
     }
     for (int batch = 0; batch < MAX_SHUTDOWN_DRAIN_BATCHES; batch++) {
@@ -234,6 +289,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "kpulse collector stopped; events=%llu lost=%llu loss_rate=%.8f\n",
             events_seen, lost, loss_rate);
     report_tracepoint_counters(skel);
+    report_probe_counts(skel);
     ring_buffer__free(ring);
     io_bpf__destroy(skel);
     fclose(output);

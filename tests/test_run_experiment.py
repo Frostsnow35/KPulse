@@ -61,14 +61,46 @@ def test_capture_coverage_matches_collector_accounting_to_workload_syscalls():
             "events": 99,
             "lost": 1,
             "loss_rate": 0.01,
-            "write_enters": 80,
+            "write_enters": 100,
             "write_exits": 100,
-            "unmatched_exits": 20,
+            "unmatched_exits": 0,
+            "unmatched_write_exits": 0,
         },
         {"expected_write_calls": 100},
     )
 
     assert coverage == 1.0
+
+
+def test_capture_coverage_rejects_missing_tracepoint_entries():
+    with pytest.raises(ValueError, match="tracepoint entries"):
+        validate_capture_coverage(
+            {
+                "events": 99,
+                "lost": 1,
+                "loss_rate": 0.01,
+                "write_enters": 80,
+                "write_exits": 100,
+                "unmatched_exits": 20,
+            },
+            {"expected_write_calls": 100},
+        )
+
+
+def test_capture_coverage_rejects_unmatched_write_exits():
+    with pytest.raises(ValueError, match="no matching entry"):
+        validate_capture_coverage(
+            {
+                "events": 99,
+                "lost": 1,
+                "loss_rate": 0.01,
+                "write_enters": 100,
+                "write_exits": 100,
+                "unmatched_exits": 0,
+                "unmatched_write_exits": 3,
+            },
+            {"expected_write_calls": 100},
+        )
 
 
 def test_capture_coverage_rejects_unaccounted_workload_syscalls():

@@ -20,6 +20,10 @@ def _validate(event: Mapping[str, object]) -> tuple[int, int, int, int, int, int
     ts_ns, duration_ns, ret, pid, tgid, op = values
     comm = event["comm"]
     duration_valid = event.get("duration_valid", True)
+    if isinstance(duration_valid, int) and not isinstance(duration_valid, bool):
+        if duration_valid not in (0, 1):
+            raise ValueError("invalid event: duration_valid must be bool")
+        duration_valid = bool(duration_valid)
     if not isinstance(duration_valid, bool):
         raise ValueError("invalid event: duration_valid must be bool")
     if ts_ns < 0 or duration_ns < 0 or pid <= 0 or tgid <= 0 or op not in (0, 1) or not isinstance(comm, str):

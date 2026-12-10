@@ -52,7 +52,16 @@ each `experiment.json` together with its artifact files. The runner records:
 The repository does not claim measured memory-pressure or detection-delay
 results until these commands have run on an eBPF-capable Ubuntu host and pass
 the write-counter completeness check. A zero-loss result is specific to the
-captured load and does not establish a system-wide guarantee. In the verified
-VM, long captures showed unmatched tracepoint exits after an unstable
-attachment interval; those runs remain failed evidence.
+captured load and does not establish a system-wide guarantee.
+
+The completeness check now compares four independent numbers against the
+workload's own write count: tracepoint entries, tracepoint exits, delivered
+events plus lost events, and unmatched exits (which must be zero). This matters
+because the earlier version only reconciled delivered + lost against the
+workload, so a capture that lost every entry event still passed: the exit events
+were delivered with `duration_valid=false`, and `lost` stayed 0 because nothing
+failed to reserve a ring-buffer record. The root cause of that failure was the
+perf-event based tracepoint attachment (see [architecture](architecture.md));
+the default build now uses `fentry`/`fexit` trampolines, and captures from
+before the switch remain failed evidence.
 

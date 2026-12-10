@@ -4,7 +4,7 @@ KPulse 是一个面向 Linux 的 eBPF 系统可观测性与 AI 异常检测平�
 
 ## Components
 
-- `ebpf/io.bpf.c`: CO-RE syscall tracepoint programs, bounded maps, process filter, lost-event counter.
+- `ebpf/io.bpf.c`: CO-RE `fentry`/`fexit` programs on `__x64_sys_read`/`__x64_sys_write` (BPF trampolines), bounded maps, process filter, lost-event counter, pre-filter cross-check counters.
 - `include/kpulse_event.h`: shared fixed-size kernel/user event ABI.
 - `collector/`: libbpf loader, safe JSONL writer, strict PID scope.
 - `detector/aggregate.py`: validates raw events and builds per-process time windows.
@@ -17,8 +17,13 @@ KPulse 是一个面向 Linux 的 eBPF 系统可观测性与 AI 异常检测平�
 
 ```bash
 sudo apt install clang llvm libbpf-dev libelf-dev zlib1g-dev bpftool make python3-pytest python3-sklearn
-make
+make                 # default: fentry/fexit trampolines
+make RAW_TP=1        # alternative: raw_tracepoint/sys_enter|sys_exit
+make TRACEPOINT=1    # legacy perf-event tracepoints, kept for comparison only
 ```
+
+The legacy `SEC("tracepoint/...")` build attaches one `perf_event` per CPU and
+loses entry events under write bursts; see [architecture](docs/architecture.md).
 
 ## Run a scoped capture
 

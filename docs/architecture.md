@@ -25,7 +25,7 @@ sys_enter_read/write + sys_exit_read/write tracepoints
 
 ## Event contract
 
-`kp_io_event` contains `ts_ns`, `duration_ns`, `ret`, `pid`, `tgid`, `uid`, `cpu`, `op`, and `comm[16]`. The ABI is defined once in `include/kpulse_event.h`. `ret < 0` is an error; non-negative returns are byte counts. Durations use monotonic kernel time from syscall entry to exit. The start timestamp is copied before deleting its map entry to avoid using an invalidated map-value pointer.
+`kp_io_event` contains `ts_ns`, `duration_ns`, `duration_valid`, `ret`, `pid`, `tgid`, `uid`, `cpu`, `op`, and `comm[16]`. The ABI is defined once in `include/kpulse_event.h`. `ret < 0` is an error; non-negative returns are byte counts. Durations use monotonic kernel time from syscall entry to exit when `duration_valid=true`. If an exit has no matching entry timestamp, the collector still emits the completion event with `duration_valid=false`; aggregation keeps its call and byte counts but excludes its latency from P95/mean. This preserves exit-side observability without presenting a fabricated latency.
 
 ## Design choices
 

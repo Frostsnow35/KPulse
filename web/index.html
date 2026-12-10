@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1116">
+    <title>KPulse · I/O anomaly overview</title>
+    <link rel="stylesheet" href="/dashboard.css">
+    <script src="/dashboard.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="KPulse dashboard home">
+        <span class="brand-mark">K</span>
+        <span class="brand-name">KPULSE <small>OBSERVABILITY</small></span>
+      </a>
+      <div class="topbar-right">
+        <span class="scope-dot" aria-hidden="true"></span>
+        <span>Local workspace</span>
+        <span class="read-only">READ ONLY</span>
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow">EXPERIMENT REVIEW</p>
+          <h1>检测结果概览</h1>
+          <p class="subheading">按内存压力查看 I/O 行为、检测质量与采集完整度。</p>
+        </div>
+        <div class="heading-meta">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="run-count">正在读取实验…</span>
+        </div>
+      </section>
+
+      <section class="overview-grid" aria-label="关键结果">
+        <article class="overview-card">
+          <span class="card-label">有效实验</span>
+          <strong id="valid-run-count">—</strong>
+          <span class="card-foot">完成并通过采集校验</span>
+        </article>
+        <article class="overview-card">
+          <span class="card-label">最佳 F1</span>
+          <strong id="best-f1">—</strong>
+          <span class="card-foot" id="best-f1-model">MAD / Isolation Forest</span>
+        </article>
+        <article class="overview-card">
+          <span class="card-label">采集丢失</span>
+          <strong id="total-loss">—</strong>
+          <span class="card-foot">所有有效实验合计</span>
+        </article>
+        <article class="overview-card accent-card">
+          <span class="card-label">当前实验</span>
+          <strong id="selected-run-title">—</strong>
+          <span class="card-foot" id="selected-run-state">选择下方压力等级</span>
+        </article>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">MEMORY MATRIX</p>
+            <h2>实验矩阵</h2>
+          </div>
+          <p class="section-note">选择一次运行，查看对应窗口与模型比较。</p>
+        </div>
+        <div id="run-cards" class="run-grid" aria-live="polite"></div>
+        <div id="empty-state" class="empty-state" hidden>
+          尚无可展示的实验结果。完成实验后，结果会出现在此处。
+        </div>
+      </section>
+
+      <section class="analysis-grid">
+        <article class="panel chart-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">WINDOW TREND</p>
+              <h2>写入吞吐与异常窗口</h2>
+            </div>
+            <span class="unit-tag">bytes / s</span>
+          </div>
+          <div class="chart-legend" aria-label="图表图例">
+            <span><i class="legend-line"></i>写入速率</span>
+            <span><i class="legend-dot mad-dot"></i>MAD 告警</span>
+            <span><i class="legend-dot forest-dot"></i>Isolation Forest 告警</span>
+            <span><i class="legend-band"></i>I/O 注入区间</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="trend-chart" role="img" aria-label="按窗口显示写入吞吐和两种检测器的告警点"></canvas>
+          </div>
+          <p id="chart-caption" class="chart-caption">选择一组实验查看时间序列。</p>
+        </article>
+
+        <article class="panel comparison-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">MODEL COMPARISON</p>
+              <h2>检测器表现</h2>
+            </div>
+            <span id="evaluation-samples" class="unit-tag">—</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>F1</th>
+                  <th>延迟</th>
+                </tr>
+              </thead>
+              <tbody id="model-rows"></tbody>
+            </table>
+          </div>
+          <p id="model-caption" class="panel-footnote">两个模型使用相同的基线窗口和注入标签。</p>
+          <div id="confusion-summary" class="confusion-summary"></div>
+        </article>
+      </section>
+
+      <section class="bottom-grid">
+        <article class="panel quality-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">COLLECTION QUALITY</p>
+              <h2>采集与资源</h2>
+            </div>
+            <span id="capture-badge" class="quality-badge">—</span>
+          </div>
+          <div id="quality-metrics" class="quality-grid"></div>
+          <p id="quality-note" class="panel-footnote">完整度以工作负载记录的写调用与 tracepoint 计数核对。</p>
+        </article>
+        <article class="panel alerts-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">FLAGGED WINDOWS</p>
+              <h2>告警摘要</h2>
+            </div>
+            <span id="alert-count" class="unit-tag">0 个窗口</span>
+          </div>
+          <div id="alert-list" class="alert-list"></div>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <span>KPulse</span>
+        <span>仅展示聚合窗口与检测评估，不包含原始系统调用事件。</span>
+      </footer>
+    </main>
+  </body>
+</html>

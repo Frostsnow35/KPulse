@@ -12,8 +12,9 @@ Window size: 10 seconds. Rates divide syscall counts or successful byte deltas b
 | `write_latency_mean_ns` | gauge | ns | Arithmetic mean of completed write durations |
 | `read_latency_p95_ns` | gauge | ns | Nearest-rank P95 of completed read durations |
 | `write_latency_p95_ns` | gauge | ns | Nearest-rank P95 of completed write durations |
+| `duration_valid` | flag | bool | Whether the event had a matched syscall-entry timestamp; invalid durations are excluded from latency aggregates |
 | `io_errors_rate` | gauge | errors/s | Negative syscall returns / seconds |
-| `ebpf_events_lost_total` | counter | events | Start-map insertion failures plus ring-buffer reserve failures |
+| `ebpf_events_lost_total` | counter | events | Unmatched exits, start-map insertion failures, plus ring-buffer reserve failures |
 | `event_loss_rate` | gauge | ratio | Lost events / (delivered events + lost events), reported at shutdown |
 
 Raw events use `ts_ns` from monotonic kernel time. Windows align to integer multiples of the configured duration in that same clock domain; `window_start_ns` is not wall-clock time. A detector row is keyed by `(window_start_ns, pid, tgid)`. Missing windows are not imputed as zero.

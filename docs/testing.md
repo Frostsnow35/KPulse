@@ -12,6 +12,9 @@
 | T6 | Detector baseline | Unit test suite exercises normal rows and finite robust scores |
 | T7 | Detector injection | Unit test detects the 10x read-rate spike and names `read_bytes_rate` as reason |
 | T8 | JSON escaping | C JSON escape test is available when a native compiler is present; Ubuntu build includes the same writer |
+| T9 | Capture completeness | Workload write count, tracepoint enter/exit counters, delivered events, and lost events reconcile |
+| T10 | Detector comparison | MAD and Isolation Forest use identical baseline/scoring rows and spike labels |
+| T11 | Dashboard boundary | Loopback-only GET dashboard rejects mutation, traversal, and raw event exposure |
 
 ## Captured environment
 
@@ -42,9 +45,14 @@ each `experiment.json` together with its artifact files. The runner records:
 - first anomalous window and its window-level `detection_delay_ms`;
 - collector delivered events, lost events, and `loss_rate`;
 - GNU `time -v` maximum RSS, user CPU, system CPU, and elapsed time.
+- collector-ready and workload-start markers ensure the normal baseline begins
+  only after tracepoints are attached; the runner rejects captures without a
+  scoring window after the baseline.
 
 The repository does not claim measured memory-pressure or detection-delay
-results until these commands have run on an eBPF-capable Ubuntu host. A
-zero-loss result is specific to the captured load and does not establish a
-system-wide guarantee.
+results until these commands have run on an eBPF-capable Ubuntu host and pass
+the write-counter completeness check. A zero-loss result is specific to the
+captured load and does not establish a system-wide guarantee. In the verified
+VM, long captures showed unmatched tracepoint exits after an unstable
+attachment interval; those runs remain failed evidence.
 

@@ -14,6 +14,24 @@ def read_jsonl(path: Path) -> list[dict[str, object]]:
 def summarize(anomalies: list[dict[str, object]], marker: dict[str, object] | None = None) -> dict[str, object]:
     flagged = [row for row in anomalies if row.get("anomaly") is True]
     result: dict[str, object] = {"rows": len(anomalies), "anomalies": len(flagged)}
+    detection = None
+    if marker and "spike_start_ns" in marker:
+        spike_start = int(marker["spike_start_ns"])
+        spike_end = int(marker.get("spike_end_ns", spike_start + 1))
+
+        def overlaps_spike(row: dict[str, object]) -> bool:
+            if isinstance(row.get("ground_truth_anomaly"), bool):
+                return row["ground_truth_anomaly"] is True
+            window_start = int(row["window_start_ns"])
+            window_end = window_start + int(row["window_duration_ns"])
+            return window_start < spike_end and window_end > spike_start
+
+        true_alerts = [row for row in flagged if overlaps_spike(row)]
+        result["false_alarms_before_or_outside_spike"] = len(flagged) - len(true_alerts)
+        if true_alerts:
+            detection = min(true_alerts, key=lambda row: int(row["window_start_ns"]))
+        else:
+            result["detection_delay_ms"] = None
     if flagged:
         first = min(flagged, key=lambda row: int(row["window_start_ns"]))
         result.update(
@@ -25,9 +43,11 @@ def summarize(anomalies: list[dict[str, object]], marker: dict[str, object] | No
                 "window_duration_ns": first.get("window_duration_ns"),
             }
         )
-        if marker and "spike_start_ns" in marker:
-            end_ns = int(first["window_start_ns"]) + int(first["window_duration_ns"])
-            result["detection_delay_ms"] = max(0.0, (end_ns - int(marker["spike_start_ns"])) / 1_000_000)
+        if detection is not None and marker and "spike_start_ns" in marker:
+            end_ns = int(detection["window_start_ns"]) + int(detection["window_duration_ns"])
+            delay_ms = max(0.0, (end_ns - int(marker["spike_start_ns"])) / 1_000_000)
+            result["detection_delay_ms"] = delay_ms
+            result["first_detection_window_start_ns"] = int(detection["window_start_ns"])
     return result
 
 

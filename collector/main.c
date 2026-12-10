@@ -16,6 +16,17 @@
 static volatile sig_atomic_t exiting;
 static FILE *output;
 static unsigned long long events_seen;
+#define MAX_SHUTDOWN_DRAIN_BATCHES 16
+
+struct io_trace_stats {
+    __u64 read_enter;
+    __u64 write_enter;
+    __u64 read_exit;
+    __u64 write_exit;
+    __u64 unmatched_exit;
+    __u64 map_update_fail;
+    __u64 ringbuf_reserve_fail;
+};
 
 static void on_signal(int signo)
 {
@@ -32,13 +43,65 @@ static int handle_event(void *ctx, void *data, size_t size)
     }
     const struct kp_io_event *event = data;
     fprintf(output,
-            "{\"ts_ns\":%llu,\"duration_ns\":%llu,\"ret\":%lld,\"pid\":%u,\"tgid\":%u,\"uid\":%u,\"cpu\":%u,\"op\":%u,\"comm\":",
+            "{\"ts_ns\":%llu,\"duration_ns\":%llu,\"duration_valid\":%u,\"ret\":%lld,\"pid\":%u,\"tgid\":%u,\"uid\":%u,\"cpu\":%u,\"op\":%u,\"comm\":",
             event->ts_ns, event->duration_ns, event->ret, event->pid,
-            event->tgid, event->uid, event->cpu, event->op);
+            event->duration_valid, event->tgid, event->uid, event->cpu, event->op);
     write_json_string(output, event->comm);
     fputs("}\n", output);
     events_seen++;
     return 0;
+}
+
+static void report_tracepoint_counters(const struct io_bpf *skel)
+{
+    int possible_cpus = libbpf_num_possible_cpus();
+    if (possible_cpus <= 0) {
+        fprintf(stderr, "could not determine possible CPUs for tracepoint counters\n");
+        return;
+    }
+
+    struct io_trace_stats *per_cpu = calloc((size_t)possible_cpus, sizeof(*per_cpu));
+    if (!per_cpu) {
+        fprintf(stderr, "could not allocate tracepoint counter buffer\n");
+        return;
+    }
+    __u32 key = 0;
+    int err = bpf_map__lookup_elem(
+        skel->maps.trace_stats,
+        &key,
+        sizeof(key),
+        per_cpu,
+        sizeof(*per_cpu) * (size_t)possible_cpus,
+        0
+    );
+    if (err) {
+        fprintf(stderr, "could not read tracepoint counters: %d\n", err);
+        free(per_cpu);
+        return;
+    }
+
+    struct io_trace_stats total = {0};
+    for (int cpu = 0; cpu < possible_cpus; cpu++) {
+        total.read_enter += per_cpu[cpu].read_enter;
+        total.write_enter += per_cpu[cpu].write_enter;
+        total.read_exit += per_cpu[cpu].read_exit;
+        total.write_exit += per_cpu[cpu].write_exit;
+        total.unmatched_exit += per_cpu[cpu].unmatched_exit;
+        total.map_update_fail += per_cpu[cpu].map_update_fail;
+        total.ringbuf_reserve_fail += per_cpu[cpu].ringbuf_reserve_fail;
+    }
+    free(per_cpu);
+    fprintf(stderr,
+            "kpulse tracepoint counters; read_enter=%llu write_enter=%llu "
+            "read_exit=%llu write_exit=%llu unmatched_exit=%llu "
+            "map_update_fail=%llu ringbuf_reserve_fail=%llu\n",
+            (unsigned long long)total.read_enter,
+            (unsigned long long)total.write_enter,
+            (unsigned long long)total.read_exit,
+            (unsigned long long)total.write_exit,
+            (unsigned long long)total.unmatched_exit,
+            (unsigned long long)total.map_update_fail,
+            (unsigned long long)total.ringbuf_reserve_fail);
 }
 
 static int parse_args(int argc, char **argv, const char **path, __u32 *target_tgid)
@@ -153,6 +216,16 @@ int main(int argc, char **argv)
             break;
         }
     }
+    for (int batch = 0; batch < MAX_SHUTDOWN_DRAIN_BATCHES; batch++) {
+        int consumed = ring_buffer__consume(ring);
+        if (consumed <= 0) {
+            if (consumed < 0)
+                fprintf(stderr, "ring buffer shutdown drain failed: %d\n", consumed);
+            break;
+        }
+    }
+    if (fflush(output) != 0)
+        fprintf(stderr, "final output flush failed: %s\n", strerror(errno));
     __u32 key = 0;
     __u64 lost = 0;
     if (bpf_map__lookup_elem(skel->maps.lost_events, &key, sizeof(key), &lost, sizeof(lost), 0) != 0)
@@ -160,6 +233,7 @@ int main(int argc, char **argv)
     double loss_rate = events_seen + lost ? (double)lost / (double)(events_seen + lost) : 0.0;
     fprintf(stderr, "kpulse collector stopped; events=%llu lost=%llu loss_rate=%.8f\n",
             events_seen, lost, loss_rate);
+    report_tracepoint_counters(skel);
     ring_buffer__free(ring);
     io_bpf__destroy(skel);
     fclose(output);

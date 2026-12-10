@@ -19,9 +19,12 @@ def _validate(event: Mapping[str, object]) -> tuple[int, int, int, int, int, int
         raise ValueError("invalid event: integer field has wrong type")
     ts_ns, duration_ns, ret, pid, tgid, op = values
     comm = event["comm"]
+    duration_valid = event.get("duration_valid", True)
+    if not isinstance(duration_valid, bool):
+        raise ValueError("invalid event: duration_valid must be bool")
     if ts_ns < 0 or duration_ns < 0 or pid <= 0 or tgid <= 0 or op not in (0, 1) or not isinstance(comm, str):
         raise ValueError("invalid event: field is out of range")
-    return ts_ns, duration_ns, ret, pid, tgid, op, comm
+    return ts_ns, duration_ns, ret, pid, tgid, op, comm, duration_valid
 
 
 def _p95(values: list[int]) -> int:
@@ -36,7 +39,7 @@ def aggregate_events(events: Iterable[Mapping[str, object]], window_ns: int = 10
         raise ValueError("window_ns must be positive")
     groups: dict[tuple[int, int, int], dict[str, object]] = {}
     for event in events:
-        ts, duration, ret, pid, tgid, op, comm = _validate(event)
+        ts, duration, ret, pid, tgid, op, comm, duration_valid = _validate(event)
         window_start = (ts // window_ns) * window_ns
         key = (window_start, pid, tgid)
         group = groups.setdefault(key, {"comm": comm, "read_calls": 0, "write_calls": 0,
@@ -45,7 +48,8 @@ def aggregate_events(events: Iterable[Mapping[str, object]], window_ns: int = 10
         group["comm"] = comm
         prefix = "read" if op == 0 else "write"
         group[f"{prefix}_calls"] += 1
-        group[f"{prefix}_latency"].append(duration)
+        if duration_valid:
+            group[f"{prefix}_latency"].append(duration)
         if ret < 0:
             group["errors"] += 1
         else:

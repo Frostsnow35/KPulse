@@ -9,12 +9,14 @@ KPulse 是一个面向 Linux 的 eBPF 系统可观测性与 AI 异常检测平�
 - `collector/`: libbpf loader, safe JSONL writer, strict PID scope.
 - `detector/aggregate.py`: validates raw events and builds per-process time windows.
 - `detector/mad_detector.py`: finite-valued, explainable robust-z detector.
+- `detector/compare_detectors.py`: fair MAD/Isolation Forest evaluation.
+- `scripts/web_dashboard.py` + `web/`: loopback-only read-only experiment dashboard.
 - `docs/`: architecture, metrics, operations, testing, and course-facing engineering documentation.
 
 ## Build on Ubuntu
 
 ```bash
-sudo apt install clang llvm libbpf-dev libelf-dev zlib1g-dev bpftool make python3-pytest
+sudo apt install clang llvm libbpf-dev libelf-dev zlib1g-dev bpftool make python3-pytest python3-sklearn
 make
 ```
 
@@ -36,3 +38,13 @@ make test
 ```
 
 Runtime eBPF loading requires BTF and kernel permission for BPF/perf monitoring. See [operations](docs/operations.md), [metrics](docs/metrics.md), and [testing](docs/testing.md).
+
+## Dashboard
+
+```bash
+python3 scripts/web_dashboard.py --data-dir ./var
+```
+
+The local dashboard presents aggregate windows, collection completeness, and
+the MAD/Isolation Forest comparison. Raw events remain in the evidence
+directory and are not served by the panel.

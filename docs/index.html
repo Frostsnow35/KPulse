@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1116">
+    <title>KPulse · eBPF I/O 可观测性</title>
+    <link rel="stylesheet" href="./dashboard.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./">
+        <span class="brand-mark">K</span>
+        <span class="brand-name">KPULSE <small>EBPF OBSERVABILITY</small></span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#overview">概览</a>
+        <a href="#pipeline">数据链路</a>
+        <a href="#evidence">验证证据</a>
+        <a class="nav-cta" href="https://github.com/Frostsnow35/KPulse">GitHub ↗</a>
+      </nav>
+    </header>
+    <main>
+      <section id="overview" class="hero page">
+        <div class="hero-copy">
+          <p class="eyebrow">PROCESS LEVEL · LINUX · TRACEPOINT</p>
+          <h1>把 I/O 异常<br><em>还原到进程。</em></h1>
+          <p class="hero-text">KPulse 用 CO-RE eBPF 追踪 read/write syscall，在不读取文件内容的前提下，生成可审计的进程级吞吐、调用率、延迟与异常检测证据。</p>
+          <div class="hero-actions">
+            <a class="button primary" href="#evidence">查看验证证据 <span>↓</span></a>
+            <a class="button secondary" href="https://github.com/Frostsnow35/KPulse">浏览源码 <span>↗</span></a>
+          </div>
+          <div class="hero-stats">
+            <div><strong>29</strong><span>Ubuntu tests passed</span></div>
+            <div><strong>0</strong><span>raw payload captured</span></div>
+            <div><strong>0600</strong><span>evidence file mode</span></div>
+          </div>
+        </div>
+        <div class="hero-visual" aria-label="KPulse 采集链路示意图">
+          <div class="visual-glow"></div>
+          <div class="trace-card">
+            <div class="trace-top"><span class="live-dot"></span><span>LIVE TRACE / PID SCOPE</span><span class="trace-time">10s WINDOW</span></div>
+            <div class="trace-main">
+              <div class="trace-number">409,600<span> B/s</span></div>
+              <div class="trace-label">write_bytes_rate</div>
+              <svg class="sparkline" viewBox="0 0 420 105" role="img" aria-label="写入速率趋势">
+                <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8ce3c8" stop-opacity=".28"/><stop offset="1" stop-color="#8ce3c8" stop-opacity="0"/></linearGradient></defs>
+                <path class="spark-area" d="M0 89 C34 89 47 86 69 87 S108 81 128 84 S161 80 182 81 S215 77 237 79 S262 72 284 76 S314 70 335 73 S355 43 375 55 S397 17 420 7 L420 105 L0 105 Z"/>
+                <path class="spark-line" d="M0 89 C34 89 47 86 69 87 S108 81 128 84 S161 80 182 81 S215 77 237 79 S262 72 284 76 S314 70 335 73 S355 43 375 55 S397 17 420 7"/>
+                <circle cx="397" cy="17" r="5" class="spark-point"/>
+              </svg>
+            </div>
+            <div class="trace-grid">
+              <div><span>calls / s</span><b>100.0</b></div>
+              <div><span>p95 latency</span><b>3.01 μs</b></div>
+              <div><span>loss rate</span><b class="green">0.0000%</b></div>
+            </div>
+          </div>
+          <div class="floating-chip chip-kernel"><span>01</span><b>kernel tracepoint</b><small>sys_exit_write</small></div>
+          <div class="floating-chip chip-model"><span>02</span><b>MAD / IF</b><small>anomaly scoring</small></div>
+        </div>
+      </section>
+
+      <section id="pipeline" class="section dark-section">
+        <div class="page">
+          <div class="section-head">
+            <p class="eyebrow">HOW IT WORKS</p>
+            <h2>短链路，强证据。</h2>
+            <p>内核只做低成本事件捕获，用户态完成聚合和检测。每一层都有清晰的边界。</p>
+          </div>
+          <div class="pipeline-grid">
+            <article class="pipeline-step"><span class="step-no">01</span><div class="step-icon">⌁</div><h3>Tracepoint</h3><p>稳定的 syscall enter/exit tracepoint。PID/TGID 默认过滤，collector 自身被排除。</p><code>sys_enter_write</code></article>
+            <article class="pipeline-step"><span class="step-no">02</span><div class="step-icon">↝</div><h3>Ring Buffer</h3><p>固定 ABI 事件经有界 Ring Buffer 进入用户态。统计入口、出口、丢失和未配对事件。</p><code>kp_io_event</code></article>
+            <article class="pipeline-step"><span class="step-no">03</span><div class="step-icon">▤</div><h3>Windowing</h3><p>按进程聚合固定窗口，只保留吞吐、调用率、错误率和有效延迟等有用指标。</p><code>10s · PID/TGID</code></article>
+            <article class="pipeline-step"><span class="step-no">04</span><div class="step-icon">◌</div><h3>Detection</h3><p>MAD 与 Isolation Forest 使用同一基线和注入标签，比较质量与检测时延。</p><code>Precision · Recall · F1</code></article>
+          </div>
+        </div>
+      </section>
+
+      <section id="evidence" class="section page">
+        <div class="section-head two-col">
+          <div><p class="eyebrow">VERIFICATION EVIDENCE</p><h2>每个结论，都有出处。</h2></div>
+          <p>展示页只呈现已经验证的工程事实；不把不完整的长时虚拟机实验包装成成功结果。</p>
+        </div>
+        <div class="evidence-grid">
+          <article class="evidence-card featured"><span class="card-kicker">UBUNTU BUILD</span><strong>29 <small>passed</small></strong><p>Ubuntu 24.04.4 · Linux 7.0.0-38</p><span class="card-line"></span><a href="https://github.com/Frostsnow35/KPulse/blob/main/docs/testing.md">查看测试口径 ↗</a></article>
+          <article class="evidence-card"><span class="card-kicker">PID-SCOPED SMOKE</span><strong>1000</strong><p>delivered events</p><dl><dt>write throughput</dt><dd>409,600 B/s</dd><dt>write latency P95</dt><dd>3,007 ns</dd></dl></article>
+          <article class="evidence-card"><span class="card-kicker">DATA BOUNDARY</span><strong>0</strong><p>file payloads captured</p><dl><dt>default scope</dt><dd>explicit PID/TGID</dd><dt>output permission</dt><dd>0600 + O_NOFOLLOW</dd></dl></article>
+        </div>
+      </section>
+
+      <section class="section comparison-section">
+        <div class="page">
+          <div class="section-head"><p class="eyebrow">MODEL EVALUATION</p><h2>统计基线与机器学习，放在同一把尺子上。</h2><p>相同窗口、相同特征、固定随机种子。异常标签只来自工作负载的单调时钟注入区间。</p></div>
+          <div class="model-table">
+            <div class="model-row header"><span>MODEL</span><span>EXPLAINABILITY</span><span>DEPENDENCY</span><span>MEASURED OUTPUT</span></div>
+            <div class="model-row"><strong><i class="model-dot mad"></i>MAD</strong><span>top contributing feature</span><span>Python stdlib</span><span>score · reason · delay</span></div>
+            <div class="model-row"><strong><i class="model-dot forest"></i>Isolation Forest</strong><span>ensemble anomaly score</span><span>scikit-learn</span><span>score · F1 · delay</span></div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="footer page"><span>K<span class="mint">P</span>ULSE / PROJECT PAGE</span><span>Built for auditable Linux observability.</span><a href="https://github.com/Frostsnow35/KPulse">GitHub ↗</a></footer>
+  </body>
+</html>

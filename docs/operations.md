@@ -2,11 +2,11 @@
 
 ## Prerequisites
 
-Ubuntu 24.04+ with BTF at `/sys/kernel/btf/vmlinux`, clang/LLVM, libbpf development headers, bpftool, make, and Python 3 with pytest. The verified development host is Ubuntu 24.04.4, kernel 7.0.0-38-generic, x86_64.
+Ubuntu 24.04+ with BTF at `/sys/kernel/btf/vmlinux`, clang/LLVM, libbpf development headers, bpftool, make, Python 3 with pytest, and scikit-learn for the Isolation Forest comparison. The verified development host is Ubuntu 24.04.4, kernel 7.0.0-38-generic, x86_64.
 
 ```bash
 sudo apt update
-sudo apt install -y clang llvm libbpf-dev libelf-dev zlib1g-dev bpftool make python3-pytest
+sudo apt install -y clang llvm libbpf-dev libelf-dev zlib1g-dev bpftool make python3-pytest python3-sklearn
 make clean && make
 make test
 ```
@@ -35,19 +35,27 @@ The detector consumes the first N rows as baseline and scores the remaining rows
 ## Failure handling
 
 Missing BTF, unsupported tracepoints, verifier rejection, ring-buffer exhaustion, map insertion failures, and permission errors must be visible. The collector reports aggregate event losses and loss rate on exit; it never silently switches to kprobes.
+It also reports `write_enter`, `write_exit`, `unmatched_exit`,
+`map_update_fail`, and `ringbuf_reserve_fail`. The controlled runner compares
+the workload's own write-call counter with write exits, delivered events, and
+lost events. A run with mismatched exit-side counters is marked failed even
+when the Ring Buffer loss rate alone is zero. Unmatched exits remain visible in
+the event stream with `duration_valid=false`; they are not silently discarded.
 
 ## Controlled memory and detection-delay experiment
 
 Run this experiment on Ubuntu after `make` has produced
-`bin/kpulse-collector`. The runner uses PID-scoped collection, GNU `timeout`,
+`bin/kpulse-collector`. The runner uses PID-scoped collection, GNU `time -v`,
 and non-interactive `sudo -n`; configure cached credentials or an equivalent
-permitted execution environment before starting it.
+permitted execution environment before starting it. The workload waits behind
+a start gate until the collector confirms that its tracepoints are attached.
+The runner then signals the exact collector PID after the workload finishes.
 
 ```bash
 make
-python3 scripts/run_experiment.py --output ./var/experiment-0mb --memory-mb 0
-python3 scripts/run_experiment.py --output ./var/experiment-128mb --memory-mb 128
-python3 scripts/run_experiment.py --output ./var/experiment-512mb --memory-mb 512
+python3 scripts/run_experiment.py --output ./var/experiment-0mb --memory-mb 0 --baseline-seconds 100 --baseline-rows 10
+python3 scripts/run_experiment.py --output ./var/experiment-128mb --memory-mb 128 --baseline-seconds 100 --baseline-rows 10
+python3 scripts/run_experiment.py --output ./var/experiment-512mb --memory-mb 512 --baseline-seconds 100 --baseline-rows 10
 ```
 
 Each output directory contains raw events, aggregate windows, detector rows,
@@ -55,15 +63,18 @@ workload phase markers, the collector log, and `experiment.json`. The workload
 first establishes a normal baseline, optionally allocates and touches the
 requested memory for the hold interval, and then increases its write frequency
 for the anomaly phase. Memory is bounded by the explicit `--memory-mb`
-argument; choose a value that leaves headroom for the host.
+argument; choose a value that leaves headroom for the host. The default matrix
+uses 100 seconds of normal load and 10 baseline windows; the runner validates
+that scoring windows remain after the baseline.
 
 `detection_delay_ms` is the end of the first anomalous detector window minus
 the monotonic `spike_start_ns` marker. It is a window-level upper-bound
 estimate, not kernel-to-alert latency. `resources.max_rss_kb`,
 `user_seconds`, `system_seconds`, and `elapsed` come from GNU `/usr/bin/time
 -v` around the collector. `collector.loss_rate` is read from the collector's
-shutdown summary. Do not copy these values into the course report until the
-corresponding Ubuntu run and its `experiment.json` have been archived.
+shutdown summary. The runner requires `events + lost == expected_write_calls`
+and matching write enter/exit counters. Do not copy values into the course
+report until the corresponding Ubuntu run passes this completeness check.
 
 After all three runs, generate a comparison table:
 
@@ -77,4 +88,34 @@ python3 scripts/summarize_experiments.py \
 
 The command writes `summary.json`, `summary.csv`, and `summary.md`. Failed
 runs remain in the table with their status and error so missing evidence
-cannot be mistaken for a successful zero-valued measurement.
+cannot be mistaken for a successful zero-valued measurement. The runner
+requires at least one scoring window beyond the selected baseline count and
+reports a clear error if the capture produced too few windows.
+
+## Isolation Forest comparison
+
+Use the same aggregate windows, baseline rows, feature set, and spike markers
+for both detectors:
+
+```bash
+python3 -m detector.compare_detectors \
+  --input ./var/experiment-0mb/windows.jsonl \
+  --marker ./var/experiment-0mb/marker.json \
+  --output-dir ./var/experiment-0mb \
+  --baseline-rows 10 --random-state 42
+```
+
+`comparison.json` records Precision, Recall, F1, false positives, false
+negatives, window-level detection delay, and fit/score time. A scoring window
+is positive only when it overlaps the measured spike interval.
+
+## Read-only dashboard
+
+```bash
+python3 scripts/web_dashboard.py --data-dir ./var --host 127.0.0.1 --port 8765
+```
+
+Open `http://127.0.0.1:8765/`. The panel shows experiment summaries, window
+trends, model metrics, collection completeness, and flagged windows. It does
+not expose raw `events.jsonl`, command lines, file paths, or payloads. Write
+methods are rejected and non-loopback bind addresses are refused.

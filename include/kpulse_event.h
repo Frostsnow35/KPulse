@@ -15,6 +15,7 @@ struct kp_io_event {
     kp_u32 uid;
     kp_u32 cpu;
     kp_u8 op;
+    kp_u8 duration_valid;
     char comm[16];
 };
 
